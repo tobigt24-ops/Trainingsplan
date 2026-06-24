@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Trainingsplan – OK/UK Split</title>
+
+<style>
+  :root{
+    --ink:#1a2630;--sub:#5b6b76;--line:#dde3e6;--bg:#f6f8f9;--card:#ffffff;
+    --accent:#2c5f6e;--accent-soft:#e7eff0;--ok:#3c7a5e;--warn:#b5742a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{margin:0;padding:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);padding-bottom:60px;}
+  header{background:var(--accent);color:#fff;padding:18px 16px 16px;position:sticky;top:0;z-index:20;}
+  header h1{margin:0;font-size:1.15rem;font-weight:700;}
+  header p{margin:4px 0 0;font-size:0.8rem;color:#d9e8e3;font-weight:400;}
+  .tabs{display:flex;gap:6px;padding:10px 12px 0;background:var(--accent);position:sticky;top:64px;z-index:20;}
+  .tab{flex:1;text-align:center;padding:10px 4px;font-size:0.85rem;font-weight:600;color:#cfe3df;background:rgba(255,255,255,0.08);border-radius:10px 10px 0 0;cursor:pointer;border:none;}
+  .tab.active{background:var(--bg);color:var(--accent);}
+  main{padding:14px 12px 0;}
+  .panel{display:none;}
+  .panel.active{display:block;}
+  .info-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:0.85rem;line-height:1.5;color:var(--sub);}
+  .week-select{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;}
+  .week-btn{flex:1 1 21%;min-width:60px;padding:9px 0;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:0.78rem;font-weight:600;color:var(--sub);}
+  .week-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .session-header{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px;}
+  .session-header-title{font-size:0.8rem;font-weight:700;margin-bottom:8px;}
+  .session-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .session-field input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;}
+  .exercise{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;}
+  .set-row{display:grid;grid-template-columns:28px 1fr 1fr 1fr;gap:6px;align-items:center;}
+  .set-row input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;text-align:center;}
+  .save-bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px;}
+  .status{font-size:0.8rem;color:var(--ok);}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Trainingsplan – OK/UK Split</h1>
+  <p>Persistente Version (localStorage)</p>
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-panel="ok">OK</button>
+  <button class="tab" data-panel="uk">UK</button>
+</div>
+
+<main>
+  <div class="panel active" id="panel-ok">
+    <div id="ok"></div>
+  </div>
+
+  <div class="panel" id="panel-uk">
+    <div id="uk"></div>
+  </div>
+</main>
+
+<div class="save-bar">
+  <div class="status" id="status">Bereit</div>
+</div>
+
+<script>
+/* =========================
+   STORAGE (FIXED)
+========================= */
+
+const STORE_KEY = "trainingsplan_v3";
+let data = {};
+
+function loadData(){
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    data = raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    data = {};
+  }
+}
+
+function saveData(){
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+    flashStatus("Gespeichert");
+  } catch (e) {
+    flashStatus("Fehler");
+  }
+}
+
+let saveTimeout;
+function saveDebounced(){
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(saveData, 500);
+}
+
+function flashStatus(t){
+  const el = document.getElementById("status");
+  el.textContent = t;
+  setTimeout(()=>el.textContent="Bereit",1200);
+}
+
+/* =========================
+   DATA
+========================= */
+
+const EX = [
+  {name:"Bankdrücken",sets:3},
+  {name:"Rudern",sets:3},
+  {name:"Kniebeugen",sets:3}
+];
+
+/* =========================
+   RENDER
+========================= */
+
+function render(group){
+  const root = document.getElementById(group);
+  root.innerHTML = "";
+
+  EX.forEach((ex,i)=>{
+    const box = document.createElement("div");
+    box.className = "exercise";
+
+    const title = document.createElement("div");
+    title.textContent = ex.name;
+    box.appendChild(title);
+
+    for(let s=1;s<=ex.sets;s++){
+      const row = document.createElement("div");
+      row.className = "set-row";
+
+      row.innerHTML = `
+        <div>${s}</div>
+        <input placeholder="Wdh">
+        <input placeholder="kg">
+        <input placeholder="RIR">
+      `;
+
+      const inputs = row.querySelectorAll("input");
+
+      ["reps","kg","rir"].forEach((key,idx)=>{
+        const k = `${group}_${i}_${s}_${key}`;
+        inputs[idx].value = data[k] || "";
+
+        inputs[idx].addEventListener("input",(e)=>{
+          data[k] = e.target.value;
+          saveDebounced();
+        });
+      });
+
+      box.appendChild(row);
+    }
+
+    root.appendChild(box);
+  });
+}
+
+/* =========================
+   UI
+========================= */
+
+document.querySelectorAll(".tab").forEach(btn=>{
+  btn.onclick = () => {
+    document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+
+    btn.classList.add("active");
+    document.getElementById("panel-"+btn.dataset.panel).classList.add("active");
+  };
+});
+
+/* =========================
+   INIT
+========================= */
+
+loadData();
+render("ok");
+render("uk");
+
+</script>
+
+</body>
+</html>
